@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>风控鹰眼 - 全链路智能反洗钱监测平台</title>
+    
+    <!-- 核心库 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"></script>
+
+    <style>
+        /* === 视觉系统: 赛博防御 (Cyber Defense) === */
+        :root {
+            --bg-deep: #020617;
+            --neon-blue: #3b82f6;
+            --neon-cyan: #06b6d4;
+            --neon-purple: #a855f7;
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            background-color: var(--bg-deep);
+            color: #e2e8f0;
+            font-family: 'Microsoft YaHei', 'Segoe UI', sans-serif;
+            margin: 0; padding: 0; overflow: hidden;
+        }
+
+        /* ==================== 1. 首页特有样式 (Landing Page) ==================== */
+        #landing-page {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 9999;
+            background: radial-gradient(circle at 50% -20%, #1e293b 0%, #020617 80%);
+            overflow-y: auto; overflow-x: hidden;
+        }
+
+        /* 动态背景网格 */
+        .cyber-grid {
+            position: absolute; width: 200%; height: 200%; top: -50%; left: -50%;
+            background-image: 
+                linear-gradient(rgba(59, 130, 246, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(59, 130, 246, 0.03) 1px, transparent 1px);
+            background-size: 60px 60px;
+            transform: perspective(500px) rotateX(60deg);
+            animation: gridMove 20s linear infinite;
+            pointer-events: none;
+        }
+        @keyframes gridMove { 0% { transform: perspective(500px) rotateX(60deg) translateY(0); } 100% { transform: perspective(500px) rotateX(60deg) translateY(60px); } }
+
+        /* 首页 Hero 文字光效 */
+        .hero-title {
+            background: linear-gradient(to right, #60a5fa, #a855f7, #38bdf8);
+            -webkit-background-clip: text; color: transparent;
+            text-shadow: 0 0 30px rgba(59, 130, 246, 0.3);
+        }
+
+        /* 核心能力卡片 (六宫格) */
+        .capability-card {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(59, 130, 246, 0.1);
+            border-radius: 16px;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative; overflow: hidden;
+        }
+        .capability-card::before {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(45deg, transparent, rgba(59, 130, 246, 0.05), transparent);
+            transform: translateX(-100%); transition: 0.5s;
+        }
+        .capability-card:hover {
+            transform: translateY(-10px) scale(1.02);
+            border-color: var(--neon-blue);
+            box-shadow: 0 10px 40px -10px rgba(59, 130, 246, 0.3);
+        }
+        .capability-card:hover::before { transform: translateX(100%); }
+        
+        .icon-box {
+            width: 56px; height: 56px; border-radius: 12px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 24px; margin-bottom: 16px;
+            background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05);
+            transition: 0.3s;
+        }
+        .capability-card:hover .icon-box { background: rgba(59, 130, 246, 0.2); border-color: var(--neon-blue); color: white; }
+
+        /* 启动按钮 */
+        .launch-btn {
+            background: linear-gradient(90deg, #2563eb, #7c3aed);
+            position: relative; overflow: hidden;
+            box-shadow: 0 0 20px rgba(37, 99, 235, 0.4);
+            transition: 0.3s;
+        }
+        .launch-btn:hover { box-shadow: 0 0 40px rgba(124, 58, 237, 0.6); transform: scale(1.05); }
+        .launch-btn::after {
+            content: ''; position: absolute; top: -50%; left: -50%; width: 200%; height: 200%;
+            background: radial-gradient(circle, rgba(255,255,255,0.2) 0%, transparent 60%);
+            transform: scale(0); transition: 0.5s;
+        }
+        .launch-btn:hover::after { transform: scale(1); }
+
+        /* ==================== 登录模态框 (Login) ==================== */
+        #login-modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); backdrop-filter: blur(10px);
+            z-index: 10000; display: none; align-items: center; justify-content: center;
+            opacity: 0; transition: opacity 0.5s;
+        }
+        .login-box {
+            width: 400px; padding: 40px; background: rgba(15, 23, 42, 0.95);
+            border: 1px solid var(--neon-blue); border-radius: 16px;
+            box-shadow: 0 0 50px rgba(59, 130, 246, 0.3);
+            text-align: center;
+        }
+        .login-input {
+            width: 100%; padding: 12px; margin-bottom: 20px;
+            background: rgba(0,0,0,0.3); border: 1px solid #334155;
+            color: white; border-radius: 8px; outline: none; transition: 0.3s;
+        }
+        .login-input:focus { border-color: var(--neon-blue); }
+
+        /* ==================== 2. 业务系统样式 (System App) ==================== */
+        #app-container { display: none; height: 100vh; width: 100vw; opacity: 0; transition: opacity 1s ease; }
+        
+        /* 玻璃面板通用 */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(16px);
+            border: 1px solid rgba(59, 130, 246, 0.2);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+            transition: 0.3s;
+        }
+        .glass-panel:hover { border-color: #60a5fa; box-shadow: 0 0 20px rgba(59,130,246,0.15); }
+        
+        /* 装饰角标 */
+        .hud-corner { position: relative; }
+        .hud-corner::before, .hud-corner::after { content: ''; position: absolute; width: 8px; height: 8px; border: 2px solid var(--neon-blue); transition: 0.3s; }
+        .hud-corner::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+        .hud-corner::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+        
+        /* 导航 */
+        .nav-item.active {
+            background: linear-gradient(90deg, rgba(59,130,246,0.15), transparent);
+            border-left: 3px solid var(--neon-blue); color: #fff;
+            text-shadow: 0 0 10px rgba(59,130,246,0.6);
+        }
+        
+        /* 滚动条 */
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: #020617; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        
+        /* 动画 */
+        .animate-fade-in { animation: fadeIn 0.4s ease-out forwards; }
+        @keyframes fadeIn { from {opacity:0; transform:translateY(15px);} to {opacity:1; transform:translateY(0);} }
+    </style>
+</head>
+<body>
+
+    <!-- ================================================================================== -->
+    <!--                                  1. 门户首页 (Landing Page)                        -->
+    <!-- ================================================================================== -->
+    <div id="landing-page">
+        <div class="cyber-grid"></div>
+        
+        <!-- 顶部导航 -->
+        <header class="w-full py-6 px-8 flex justify-between items-center z-10 fixed top-0 backdrop-blur-sm bg-black/20">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-lg bg-blue-600/20 flex items-center justify-center border border-blue-500/50 shadow-[0_0_15px_blue]">
+                    <i class="fa-solid fa-eye text-blue-400 text-xl"></i>
+                </div>
+                <span class="text-xl font-bold text-white tracking-widest uppercase">风控鹰眼 <span class="text-xs text-blue-400 font-mono align-top ml-1">v3.0 PRO</span></span>
+            </div>
+            <div class="flex items-center gap-4 text-xs font-mono text-slate-400">
+                <span><i class="fa-solid fa-server mr-2 text-green-500"></i>SERVER: ONLINE</span>
+                <span><i class="fa-solid fa-shield-halved mr-2 text-blue-500"></i>SECURE: AES-256</span>
+            </div>
+        </header>
+
+        <!-- 核心内容区 -->
+        <main class="flex-1 flex flex-col items-center justify-start pt-32 px-4 z-10 w-full max-w-7xl mx-auto pb-20">
+            
+            <!-- Hero Title -->
+            <div class="text-center mb-16 relative">
+                <div class="inline-block px-4 py-1 mb-6 rounded-full border border-blue-500/30 bg-blue-900/20 text-blue-300 text-xs font-bold tracking-widest animate-pulse">
+                    INTELLIGENT AML MONITORING SYSTEM
+                </div>
+                <h1 class="text-6xl md:text-7xl font-black text-white mb-6 leading-tight tracking-tight">
+                    洞察金融迷雾<br>
+                    <span class="hero-title">重塑安全边界</span>
+                </h1>
+                <p class="text-slate-400 text-lg max-w-2xl mx-auto font-light leading-relaxed">
+                    基于多 Agent 协同进化与博弈对抗的下一代反洗钱监测平台。<br>
+                    打破数据孤岛，实现从 <span class="text-white font-bold">感知</span> 到 <span class="text-white font-bold">决策</span> 的全链路闭环。
+                </p>
+                
+                <div class="mt-10">
+                    <button onclick="openLogin()" class="launch-btn text-white font-bold py-4 px-12 rounded-full text-lg flex items-center gap-3 mx-auto cursor-pointer">
+                        <i class="fa-solid fa-power-off"></i>
+                        <span>启动监测系统</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 核心能力六宫格 (对应系统内的6大模块) -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 w-full">
+                
+                <!-- Card 1: Dashboard -->
+                <div class="capability-card p-8">
+                    <div class="icon-box text-blue-400"><i class="fa-solid fa-chart-pie"></i></div>
+                    <h3 class="text-lg font-bold text-white mb-2">全域态势感知</h3>
+                    <p class="text-slate-400 text-sm leading-relaxed">实时监控全球资金流向与风险信号吞吐，通过中国区地理拓扑，精准定位跨境洗钱源头与跳板节点。</p>
+                </div>
+
+                <!-- Card 2: Agents -->
+                <div class="capability-card p-8">
+                    <div class="icon-box text-yellow-400"><i class="fa-solid fa-network-wired"></i></div>
+                    <h3 class="text-lg font-bold text-white mb-2">多Agent协同中枢</h3>
+                    <p class="text-slate-400 text-sm leading-relaxed">采集、预测、博弈、整合、可视五大智能体实时联动，构建星型神经网络，实现毫秒级任务分发与响应。</p>
+                </div>
+
+                <!-- Card 3: Integration -->
+                <div class="capability-card p-8">
+                    <div class="icon-box text-cyan-400"><i class="fa-solid fa-database"></i></div>
+                    <h3 class="text-lg font-bold text-white mb-2">数据联邦与共享</h3>
+                    <p class="text-slate-400 text-sm leading-relaxed">基于隐私计算与区块链技术，实现多源异构数据的安全汇聚。桑基图可视化数据清洗流向，联邦学习保障模型精度。</p>
+                </div>
+
+                <!-- Card 4: Semantics -->
+                <div class="capability-card p-8">
+                    <div class="icon-box text-pink-400"><i class="fa-solid fa-comments-dollar"></i></div>
+                    <h3 class="text-lg font-bold text-white mb-2">语义对抗实验室</h3>
+                    <p class="text-slate-400 text-sm leading-relaxed">独创黑话词云与高维语义向量空间 (t-SNE)，实时解码隐晦的洗钱暗语（如“茶叶费”、“跑分”），识别置信度高达 99%。</p>
+                </div>
+
+                <!-- Card 5: Sandbox -->
+                <div class="capability-card p-8">
+                    <div class="icon-box text-purple-400"><i class="fa-solid fa-chess-board"></i></div>
+                    <h3 class="text-lg font-bold text-white mb-2">博弈演化沙盘</h3>
+                    <p class="text-slate-400 text-sm leading-relaxed">引入纳什均衡与强化学习策略树，在虚拟沙盘中推演红蓝对抗。可视化展示洗钱渗透区与智能封堵墙的动态博弈。</p>
+                </div>
+
+                <!-- Card 6: Investigation -->
+                <div class="capability-card p-8">
+                    <div class="icon-box text-emerald-400"><i class="fa-solid fa-fingerprint"></i></div>
+                    <h3 class="text-lg font-bold text-white mb-2">全息证据溯源</h3>
+                    <p class="text-slate-400 text-sm leading-relaxed">构建资金-社交混合图谱，自动生成完整的司法级证据链时间轴。支持一键生成冻结建议书，辅助精准执法。</p>
+                </div>
+
+            </div>
+        </main>
+        
+        <footer class="w-full py-8 text-center text-slate-600 text-xs z-10 border-t border-slate-800/50 bg-[#020617]">
+            © 2025 东北财经大学 · 金融科技学院 · 风控鹰眼团队
+        </footer>
+    </div>
+
+    <!-- ==================== 登录模态框 ==================== -->
+    <div id="login-modal">
+        <div class="login-box">
+            <div class="text-blue-400 text-4xl mb-4 animate-pulse"><i class="fa-solid fa-lock"></i></div>
+            <h2 class="text-2xl font-bold text-white mb-6">身份验证</h2>
+            <form onsubmit="handleLogin(event)">
+                <input type="text" class="login-input" placeholder="用户名 / ID" required>
+                <input type="password" class="login-input" placeholder="密码" required>
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-lg transition">
+                    登录系统
+                </button>
+            </form>
+            <button onclick="closeLogin()" class="absolute top-4 right-4 text-slate-500 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+    </div>
+
+    <!-- ==================== 加载页 ==================== -->
+    <div id="loader-screen" class="fixed inset-0 bg-[#020617] z-[10001] hidden flex-col items-center justify-center">
+        <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+        <div class="text-blue-400 font-mono" id="loader-text">Initializing...</div>
+    </div>
+
+    <!-- ================================================================================== -->
+    <!--                                  2. 业务系统 (System App)                          -->
+    <!-- ================================================================================== -->
+    <div id="app-container">
+        <!-- 左侧导航 -->
+        <aside class="w-72 bg-[#0b1121] border-r border-slate-800 flex flex-col z-50 shadow-2xl">
+            <div class="h-20 flex items-center px-6 border-b border-slate-800">
+                <i class="fa-solid fa-eye text-blue-500 text-2xl mr-3"></i>
+                <div>
+                    <h1 class="text-lg font-bold text-white tracking-widest">风控鹰眼</h1>
+                    <p class="text-[10px] text-slate-400">HAWKEYE SYSTEM</p>
+                </div>
+            </div>
+
+            <nav class="flex-1 overflow-y-auto py-6 space-y-1 custom-scrollbar">
+                <div class="px-6 mb-2 text-[10px] text-slate-500 font-bold uppercase">监控中心</div>
+                <a href="#" onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-item active flex items-center px-6 py-3.5 text-slate-400 hover:bg-white/5 transition">
+                    <i class="fa-solid fa-chart-pie w-6 mr-2 text-center"></i> 实时态势驾驶舱
+                </a>
+                <a href="#" onclick="switchTab('agents')" id="nav-agents" class="nav-item flex items-center px-6 py-3.5 text-slate-400 hover:bg-white/5 transition">
+                    <i class="fa-solid fa-network-wired w-6 mr-2 text-center"></i> 多Agent协同中枢
+                </a>
+                <a href="#" onclick="switchTab('integration')" id="nav-integration" class="nav-item flex items-center px-6 py-3.5 text-slate-400 hover:bg-white/5 transition">
+                    <i class="fa-solid fa-database w-6 mr-2 text-center"></i> 数据整合与共享
+                </a>
+
+                <div class="px-6 mb-2 mt-6 text-[10px] text-slate-500 font-bold uppercase">智能研判</div>
+                <a href="#" onclick="switchTab('semantics')" id="nav-semantics" class="nav-item flex items-center px-6 py-3.5 text-slate-400 hover:bg-white/5 transition">
+                    <i class="fa-solid fa-comments-dollar w-6 mr-2 text-center"></i> 语义对抗实验室
+                </a>
+                <a href="#" onclick="switchTab('sandbox')" id="nav-sandbox" class="nav-item flex items-center px-6 py-3.5 text-slate-400 hover:bg-white/5 transition">
+                    <i class="fa-solid fa-chess-board w-6 mr-2 text-center"></i> 博弈演化沙盘
+                </a>
+
+                <div class="px-6 mb-2 mt-6 text-[10px] text-slate-500 font-bold uppercase">执行管理</div>
+                <a href="#" onclick="switchTab('investigation')" id="nav-investigation" class="nav-item flex items-center px-6 py-3.5 text-slate-400 hover:bg-white/5 transition">
+                    <i class="fa-solid fa-magnifying-glass-chart w-6 mr-2 text-center"></i> 证据链全息溯源
+                </a>
+                <a href="#" onclick="switchTab('settings')" id="nav-settings" class="nav-item flex items-center px-6 py-3.5 text-slate-400 hover:bg-white/5 transition">
+                    <i class="fa-solid fa-sliders w-6 mr-2 text-center"></i> 策略配置与仿真
+                </a>
+            </nav>
+            
+            <div class="p-4 border-t border-slate-800 bg-[#080c17]">
+                <div class="flex items-center gap-3 text-slate-300">
+                    <div class="w-8 h-8 rounded bg-blue-600 flex items-center justify-center font-bold">孙</div>
+                    <div><p class="text-xs font-bold">孙千越</p><p class="text-[10px] text-emerald-400">● 在线</p></div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 右侧内容 -->
+        <main class="flex-1 flex flex-col bg-[#020617] relative overflow-hidden">
+            <header class="h-16 border-b border-slate-800 bg-[#0b1121]/90 backdrop-blur flex items-center justify-between px-8 z-40">
+                <div class="flex items-center gap-4">
+                    <span class="px-2 py-1 bg-blue-500/10 text-blue-400 border border-blue-500/30 rounded text-xs font-bold">防御等级: L3</span>
+                    <span class="text-slate-400 text-xs">节点状态: <span class="text-emerald-400">正常</span></span>
+                </div>
+                <button class="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs rounded shadow-lg">导出报告</button>
+            </header>
+
+            <div class="flex-1 overflow-y-auto p-6 custom-scrollbar relative z-10">
+                <!-- Dashboard -->
+                <div id="view-dashboard" class="space-y-6 animate-fade-in">
+                    <div class="grid grid-cols-4 gap-6">
+                        <div class="glass-panel p-5 rounded-xl border-l-4 border-blue-500 hud-corner"><p class="text-slate-400 text-xs font-bold">实时信号吞吐</p><h3 class="text-2xl font-bold text-white mt-1">3,842 <span class="text-xs font-normal text-slate-500">TPS</span></h3><div id="mini1" class="h-10 w-full"></div></div>
+                        <div class="glass-panel p-5 rounded-xl border-l-4 border-red-500 hud-corner"><p class="text-slate-400 text-xs font-bold">今日拦截风险</p><h3 class="text-2xl font-bold text-white mt-1">156 <span class="text-xs font-normal text-slate-500">起</span></h3><div id="mini2" class="h-10 w-full"></div></div>
+                        <div class="glass-panel p-5 rounded-xl border-l-4 border-purple-500 hud-corner"><p class="text-slate-400 text-xs font-bold">博弈模型胜率</p><h3 class="text-2xl font-bold text-white mt-1">99.4%</h3><div class="mt-2 bg-slate-700 h-1 w-full rounded"><div class="bg-purple-500 h-1 w-[99%]"></div></div></div>
+                        <div class="glass-panel p-5 rounded-xl border-l-4 border-emerald-500 hud-corner"><p class="text-slate-400 text-xs font-bold">证据链完整度</p><h3 class="text-2xl font-bold text-white mt-1">100%</h3><div id="mini4" class="h-10 w-full"></div></div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-6">
+                        <div class="glass-panel p-0 rounded-xl col-span-2 overflow-hidden border border-slate-700">
+                            <div class="p-4 border-b border-slate-700 bg-slate-800/30 flex justify-between"><h3 class="text-white font-bold"><i class="fa-solid fa-map-location-dot text-blue-500 mr-2"></i> 境内外资金渗透全景 (China Focus)</h3><div class="flex gap-3 text-[10px]"><span class="text-slate-400"><span class="w-2 h-2 bg-red-500 rounded-full mr-1 inline-block"></span>渗透源</span><span class="text-slate-400"><span class="w-2 h-2 bg-blue-500 rounded-full mr-1 inline-block"></span>跳板</span><span class="text-slate-400"><span class="w-2 h-2 bg-emerald-500 rounded-full mr-1 inline-block"></span>中心</span></div></div>
+                            <div id="chinaMap" class="w-full h-[400px]"></div>
+                        </div>
+                        <div class="glass-panel p-0 rounded-xl overflow-hidden flex flex-col h-[455px]">
+                            <div class="p-4 border-b border-slate-700 bg-slate-800/30"><h3 class="text-white font-bold"><i class="fa-solid fa-list text-yellow-500 mr-2"></i> 实时预警</h3></div>
+                            <div class="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
+                                <div class="p-3 bg-slate-800/50 border-l-2 border-red-500 rounded"><span class="text-red-400 text-xs font-bold">严重</span> <span class="text-slate-300 text-xs">检测到云南边境 "茶叶费" 暗语交易，金额 500W。</span></div>
+                                <div class="p-3 bg-slate-800/50 border-l-2 border-yellow-500 rounded"><span class="text-yellow-400 text-xs font-bold">警告</span> <span class="text-slate-300 text-xs">深圳节点出现高频拆分转账，疑似地下钱庄。</span></div>
+                                <div class="p-3 bg-slate-800/50 border-l-2 border-blue-500 rounded"><span class="text-blue-400 text-xs font-bold">提示</span> <span class="text-slate-300 text-xs">新设备登录 IP 位于新疆高危区。</span></div>
+                                <div class="p-3 bg-slate-800/50 border-l-2 border-red-500 rounded"><span class="text-red-400 text-xs font-bold">严重</span> <span class="text-slate-300 text-xs">跨境资金池出现 120 BTC 混币操作。</span></div>
+                                <div class="p-3 bg-slate-800/50 border-l-2 border-yellow-500 rounded"><span class="text-yellow-400 text-xs font-bold">警告</span> <span class="text-slate-300 text-xs">直播间 #8821 短时打赏金额超阈值。</span></div>
+                                <div class="p-3 bg-slate-800/50 border-l-2 border-blue-500 rounded"><span class="text-blue-400 text-xs font-bold">提示</span> <span class="text-slate-300 text-xs">网游装备回收交易链路异常。</span></div>
+                                <div class="p-3 bg-slate-800/50 border-l-2 border-red-500 rounded"><span class="text-red-400 text-xs font-bold">严重</span> <span class="text-slate-300 text-xs">KYC 身份信息与设备指纹不匹配。</span></div>
+                                <div class="p-3 bg-slate-800/50 border-l-2 border-yellow-500 rounded"><span class="text-yellow-400 text-xs font-bold">警告</span> <span class="text-slate-300 text-xs">发现 Telegram 群组 "搬砖" 活跃。</span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="glass-panel p-6 rounded-xl hud-corner">
+                        <h3 class="text-white font-bold mb-4"><i class="fa-solid fa-chart-area text-purple-500 mr-2"></i> 交易量与风险信号时序相关性分析</h3>
+                        <div id="corrChart" class="w-full h-[300px]"></div>
+                    </div>
+                </div>
+
+                <!-- Agents -->
+                <div id="view-agents" class="hidden space-y-6 animate-fade-in">
+                    <div class="grid grid-cols-5 gap-4">
+                        <div class="glass-panel p-4 rounded-xl text-center"><div class="text-[10px] text-slate-400 uppercase">CPU 负载</div><div id="g1" class="h-24 w-full"></div><div class="text-xs text-blue-400 mt-[-10px]">78%</div></div>
+                        <div class="glass-panel p-4 rounded-xl text-center"><div class="text-[10px] text-slate-400 uppercase">内存 (ZKP)</div><div id="g2" class="h-24 w-full"></div><div class="text-xs text-purple-400 mt-[-10px]">45%</div></div>
+                        <div class="glass-panel p-4 rounded-xl text-center flex flex-col justify-center"><div class="text-[10px] text-slate-400 uppercase">平均延迟</div><div class="text-2xl font-bold text-emerald-400 mt-2">12ms</div></div>
+                        <div class="glass-panel p-4 rounded-xl text-center flex flex-col justify-center"><div class="text-[10px] text-slate-400 uppercase">活跃 Agent</div><div class="text-2xl font-bold text-white mt-2">5/5</div></div>
+                        <div class="glass-panel p-4 rounded-xl text-center flex flex-col justify-center"><div class="text-[10px] text-slate-400 uppercase">处理任务</div><div class="text-2xl font-bold text-blue-400 mt-2">120W</div></div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-6">
+                        <div class="glass-panel p-6 rounded-xl col-span-2">
+                            <h3 class="text-white font-bold mb-4"><i class="fa-solid fa-circle-nodes text-blue-500 mr-2"></i> 多Agent 实时协同拓扑</h3>
+                            <div id="topoChart" class="w-full h-[450px]"></div>
+                        </div>
+                        <div class="glass-panel p-6 rounded-xl">
+                            <h3 class="text-white font-bold mb-4"><i class="fa-solid fa-table-cells text-purple-500 mr-2"></i> 协同通信矩阵</h3>
+                            <div id="matrixChart" class="w-full h-[450px]"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Integration -->
+                <div id="view-integration" class="hidden space-y-6 animate-fade-in">
+                    <div class="grid grid-cols-4 gap-6">
+                        <div class="glass-panel p-5 rounded-xl flex flex-col justify-between"><div class="flex justify-between"><div><p class="text-slate-400 text-xs font-bold">数据汇聚总量</p><h3 class="text-2xl font-bold text-white mt-1">8.5 TB</h3></div><div class="p-2 bg-cyan-500/10 rounded text-cyan-400"><i class="fa-solid fa-database"></i></div></div><div class="w-full bg-slate-700 h-1 rounded mt-2"><div class="bg-cyan-500 h-1 rounded w-[85%]"></div></div></div>
+                        <div class="glass-panel p-5 rounded-xl flex flex-col justify-between"><div class="flex justify-between"><div><p class="text-slate-400 text-xs font-bold">联邦学习节点</p><h3 class="text-2xl font-bold text-white mt-1">12 / 12</h3></div><div class="p-2 bg-purple-500/10 rounded text-purple-400"><i class="fa-solid fa-project-diagram"></i></div></div><div class="w-full bg-slate-700 h-1 rounded mt-2"><div class="bg-purple-500 h-1 rounded w-[100%]"></div></div></div>
+                        <div class="glass-panel p-5 rounded-xl flex flex-col justify-between"><div class="flex justify-between"><div><p class="text-slate-400 text-xs font-bold">清洗与对齐率</p><h3 class="text-2xl font-bold text-white mt-1">99.8%</h3></div><div class="p-2 bg-emerald-500/10 rounded text-emerald-400"><i class="fa-solid fa-filter"></i></div></div><div class="w-full bg-slate-700 h-1 rounded mt-2"><div class="bg-emerald-500 h-1 rounded w-[99%]"></div></div></div>
+                        <div class="glass-panel p-5 rounded-xl flex flex-col justify-between"><div class="flex justify-between"><div><p class="text-slate-400 text-xs font-bold">区块链同步延迟</p><h3 class="text-2xl font-bold text-white mt-1">20 ms</h3></div><div class="p-2 bg-blue-500/10 rounded text-blue-400"><i class="fa-solid fa-link"></i></div></div><div class="w-full bg-slate-700 h-1 rounded mt-2"><div class="bg-blue-500 h-1 rounded w-[90%]"></div></div></div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-6">
+                        <div class="glass-panel p-6 rounded-xl col-span-2"><h3 class="text-white font-bold mb-4"><i class="fa-solid fa-stream text-cyan-500 mr-2"></i> 多源异构数据融合流向</h3><div id="sankeyChart" class="w-full h-[400px]"></div></div>
+                        <div class="glass-panel p-6 rounded-xl"><h3 class="text-white font-bold mb-4"><i class="fa-solid fa-chart-line text-purple-500 mr-2"></i> 联邦学习模型同步监控</h3><div id="fedChart" class="w-full h-[400px]"></div></div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-6">
+                        <div class="glass-panel p-6 rounded-xl"><h3 class="text-white font-bold mb-4"><i class="fa-solid fa-bullseye text-emerald-500 mr-2"></i> 数据质量与隐私合规雷达</h3><div id="qualChart" class="w-full h-[300px]"></div></div>
+                        <div class="glass-panel p-0 rounded-xl col-span-2 flex flex-col overflow-hidden border-t-4 border-t-blue-500 h-[360px]">
+                            <div class="p-4 bg-slate-800/50 border-b border-slate-700 flex justify-between"><h3 class="text-white font-bold"><i class="fa-solid fa-scroll text-blue-400 mr-2"></i> 区块链共享账本日志</h3><span class="text-[10px] bg-blue-900/30 text-blue-300 px-2 rounded">实时同步</span></div>
+                            <div class="flex-1 overflow-y-auto p-4 space-y-2 custom-scrollbar font-mono text-xs">
+                                <div class="flex justify-between p-2 hover:bg-slate-800 rounded text-slate-400 border-b border-slate-800/50"><span>Block #882910</span><span class="text-cyan-400">Hash: 0x92a...1b2</span><span>共享: 嫌疑人特征 -> 中国银行</span><span class="text-emerald-500">Success</span></div>
+                                <div class="flex justify-between p-2 hover:bg-slate-800 rounded text-slate-400 border-b border-slate-800/50"><span>Block #882909</span><span class="text-cyan-400">Hash: 0x8b1...c9a</span><span>同步: 联邦模型参数 (Epoch 42)</span><span class="text-emerald-500">Success</span></div>
+                                <div class="flex justify-between p-2 hover:bg-slate-800 rounded text-slate-400 border-b border-slate-800/50"><span>Block #882908</span><span class="text-cyan-400">Hash: 0x7c2...d4f</span><span>更新: 跨境黑名单库 (v2.4)</span><span class="text-emerald-500">Success</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Semantics -->
+                <div id="view-semantics" class="hidden space-y-6 animate-fade-in">
+                    <div class="grid grid-cols-12 gap-6 h-full">
+                        <div class="col-span-7 flex flex-col gap-6">
+                            <div class="glass-panel p-6 rounded-xl hud-corner"><h3 class="text-white font-bold mb-4"><i class="fa-solid fa-comment-dots text-pink-500 mr-2"></i> 黑话词频动态分布</h3><div id="wordCloud" class="w-full h-[280px]"></div></div>
+                            <div class="glass-panel p-6 rounded-xl hud-corner"><div class="flex justify-between mb-4"><h3 class="text-white font-bold"><i class="fa-solid fa-cube text-cyan-500 mr-2"></i> 语义向量空间 (t-SNE)</h3></div><div id="embChart" class="w-full h-[320px]"></div></div>
+                        </div>
+                        <div class="col-span-5 glass-panel p-0 rounded-xl border-t-4 border-t-emerald-500 flex flex-col h-[700px] overflow-hidden">
+                            <div class="p-4 bg-slate-800/50 border-b border-slate-700"><h3 class="text-white font-bold"><i class="fa-solid fa-terminal text-emerald-400 mr-2"></i> 实时隐意解码器</h3></div>
+                            <div class="flex-1 bg-[#050911] p-5 space-y-6 overflow-y-auto custom-scrollbar">
+                                <div class="flex gap-4"><div class="w-8 h-8 rounded bg-slate-700 flex items-center justify-center text-xs">A</div><div class="flex-1"><div class="bg-slate-800 p-3 rounded-r-xl rounded-bl-xl text-slate-300 text-sm border border-slate-700">老哥，这批<span class="text-red-400 font-bold">茶叶</span>怎么安排？我们想走<span class="text-red-400 font-bold">大车</span>。</div><div class="mt-2 p-2 bg-blue-900/10 border border-blue-500/20 rounded text-[10px] text-blue-300">> 解码: "茶叶" = 非法资金 (99%)<br>> 解码: "大车" = 大额对公通道</div></div></div>
+                                <div class="flex gap-4 flex-row-reverse"><div class="w-8 h-8 rounded bg-blue-900 flex items-center justify-center text-xs">B</div><div class="flex-1 text-right"><div class="bg-blue-900/20 p-3 rounded-l-xl rounded-br-xl text-slate-300 text-sm border border-blue-800 inline-block text-left">放心，已经安排了<span class="text-yellow-400 font-bold">分散发货</span>，还是老规矩<span class="text-yellow-400 font-bold">三个点</span>。</div><div class="mt-2 p-2 bg-yellow-900/10 border border-yellow-500/20 rounded text-[10px] text-yellow-400 text-left">> 警报: 检测到 "拆分洗钱" 模式</div></div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sandbox -->
+                <div id="view-sandbox" class="hidden space-y-6 animate-fade-in">
+                    <div class="grid grid-cols-3 gap-6">
+                        <div class="glass-panel p-5 rounded-xl"><h3 class="text-white font-bold mb-2">纳什均衡收敛</h3><div id="nashChart" class="w-full h-[200px]"></div></div>
+                        <div class="glass-panel p-5 rounded-xl"><h3 class="text-white font-bold mb-2">攻防能力雷达</h3><div id="radarChart" class="w-full h-[200px]"></div></div>
+                        <div class="glass-panel p-5 rounded-xl"><h3 class="text-white font-bold mb-2">策略进化树</h3><div id="treeChart" class="w-full h-[200px]"></div></div>
+                    </div>
+                    <div class="glass-panel p-6 rounded-xl border border-slate-700 relative">
+                        <div class="flex justify-between mb-4 items-center">
+                            <h3 class="text-white font-bold"><i class="fa-solid fa-map-location-dot text-orange-500 mr-2"></i> 路径封堵推演 (战术图)</h3>
+                            <div class="flex gap-4 text-xs bg-slate-900 px-4 py-2 rounded border border-slate-700">
+                                <span class="text-slate-300"><span class="w-2 h-2 bg-red-500 inline-block mr-1"></span>红方渗透</span>
+                                <span class="text-slate-300"><span class="w-2 h-2 bg-blue-500 inline-block mr-1"></span>蓝方封堵</span>
+                                <span class="text-slate-300"><span class="w-2 h-2 bg-[#0f172a] border border-slate-500 inline-block mr-1"></span>安全区</span>
+                            </div>
+                        </div>
+                        <div id="sandboxMap" class="w-full h-[450px]"></div>
+                        <div class="absolute bottom-6 right-6 bg-slate-900/90 p-4 rounded-xl border border-slate-600 w-64">
+                            <h4 class="text-white font-bold text-xs border-b border-slate-600 pb-2 mb-3">推演控制台</h4>
+                            <div class="mb-3">
+                                <div class="flex justify-between text-[10px] text-slate-400"><span>演化速度</span><span>x10</span></div>
+                                <input type="range" class="w-full h-1 bg-slate-700 rounded cursor-pointer">
+                            </div>
+                            <button class="w-full bg-blue-600 hover:bg-blue-500 text-white py-1.5 rounded text-xs font-bold">开始推演</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Investigation -->
+                <div id="view-investigation" class="hidden h-full flex flex-col animate-fade-in">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-xl font-bold text-white"><i class="fa-solid fa-fingerprint text-emerald-500 mr-2"></i> 案件全息溯源看板 #2025-X92</h2>
+                        <button class="bg-red-600 text-white px-5 py-2 rounded text-xs font-bold">司法冻结建议</button>
+                    </div>
+                    <div class="grid grid-cols-12 gap-6 flex-1 min-h-0">
+                        <div class="col-span-9 glass-panel rounded-xl p-1 relative overflow-hidden">
+                            <div class="absolute top-4 left-4 z-10 bg-slate-900/80 p-2 rounded border border-slate-700 text-xs"><span class="text-red-500">● 嫌疑人</span> <span class="text-yellow-500">● 账户</span> <span class="text-blue-500">● 受害者</span></div>
+                            <div id="invGraph" class="w-full h-[700px]"></div>
+                        </div>
+                        <div class="col-span-3 glass-panel rounded-xl p-6 overflow-y-auto custom-scrollbar bg-[#0f172a]">
+                            <h3 class="text-white font-bold mb-6 border-b border-slate-800 pb-2">证据时间轴</h3>
+                            <div class="relative border-l-2 border-slate-700 ml-2 space-y-8 pb-4">
+                                <div class="ml-6 relative"><div class="absolute -left-[31px] top-0 w-4 h-4 bg-slate-900 border-2 border-blue-500 rounded-full"></div><div class="text-[10px] text-slate-500 font-mono mb-1">14:30:05</div><div class="bg-slate-800 p-3 rounded border border-slate-700"><div class="text-blue-400 font-bold text-xs">暗语发布</div><p class="text-[10px] text-slate-300">Twitter: "老地方，茶叶费已备好"</p></div></div>
+                                <div class="ml-6 relative"><div class="absolute -left-[31px] top-0 w-4 h-4 bg-slate-900 border-2 border-yellow-500 rounded-full"></div><div class="text-[10px] text-slate-500 font-mono mb-1">14:35:12</div><div class="bg-slate-800 p-3 rounded border border-slate-700"><div class="text-yellow-400 font-bold text-xs">资金试探 (拆分)</div><p class="text-[10px] text-slate-300">4笔 50 USDT -> 中间钱包</p></div></div>
+                                <div class="ml-6 relative"><div class="absolute -left-[31px] top-0 w-4 h-4 bg-slate-900 border-2 border-purple-500 rounded-full"></div><div class="text-[10px] text-slate-500 font-mono mb-1">14:40:22</div><div class="bg-slate-800 p-3 rounded border border-slate-700"><div class="text-purple-400 font-bold text-xs">设备关联</div><p class="text-[10px] text-slate-300">IP与已知高危设备ID重合。</p></div></div>
+                                <div class="ml-6 relative"><div class="absolute -left-[31px] top-0 w-4 h-4 bg-slate-900 border-2 border-indigo-500 rounded-full"></div><div class="text-[10px] text-slate-500 font-mono mb-1">14:45:00</div><div class="bg-slate-800 p-3 rounded border border-slate-700"><div class="text-indigo-400 font-bold text-xs">跨境跳板</div><p class="text-[10px] text-slate-300">经香港节点中转至上海。</p></div></div>
+                                <div class="ml-6 relative"><div class="absolute -left-[31px] top-0 w-4 h-4 bg-slate-900 border-2 border-orange-500 rounded-full"></div><div class="text-[10px] text-slate-500 font-mono mb-1">14:55:10</div><div class="bg-slate-800 p-3 rounded border border-slate-700"><div class="text-orange-400 font-bold text-xs">虚拟商品</div><p class="text-[10px] text-slate-300">大量购买游戏皮肤，实为清洗。</p></div></div>
+                                <div class="ml-6 relative"><div class="absolute -left-[31px] top-0 w-4 h-4 bg-slate-900 border-2 border-red-500 rounded-full"></div><div class="text-[10px] text-slate-500 font-mono mb-1">15:00:00</div><div class="bg-slate-800 p-3 rounded border border-slate-700"><div class="text-red-400 font-bold text-xs">资金归集</div><p class="text-[10px] text-slate-300">拦截虚假退款，资金冻结。</p></div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Settings -->
+                <div id="view-settings" class="hidden space-y-6 animate-fade-in pb-20">
+                     <div class="glass-panel p-6 rounded-xl flex justify-between items-center">
+                         <div><h2 class="text-xl font-bold text-white">策略配置</h2><p class="text-xs text-slate-400">Model: Transformer-XL v4.2</p></div>
+                         <div class="flex gap-3"><button class="px-4 py-2 bg-slate-700 text-slate-300 text-xs rounded">重置</button><button class="px-4 py-2 bg-blue-600 text-white text-xs rounded">保存</button></div>
+                     </div>
+                     <div class="grid grid-cols-2 gap-6">
+                         <div class="glass-panel p-6 rounded-xl col-span-2">
+                             <h3 class="text-white font-bold mb-4"><i class="fa-solid fa-vial text-purple-500 mr-2"></i> 阈值调整仿真 (双轴评估)</h3>
+                             <div id="simChart" class="w-full h-[300px]"></div>
+                             <div class="mt-4"><span class="text-xs text-slate-400 mr-2">灵敏度调节:</span><input type="range" class="w-1/2 h-1 bg-slate-600 rounded-lg cursor-pointer accent-purple-500"></div>
+                         </div>
+                         <div class="glass-panel p-6 rounded-xl"><h3 class="text-white font-bold mb-4"><i class="fa-solid fa-chart-pie text-emerald-500 mr-2"></i> 规则覆盖率</h3><div id="sunChart" class="w-full h-[300px]"></div></div>
+                         <div class="glass-panel p-6 rounded-xl"><h3 class="text-white font-bold mb-4"><i class="fa-solid fa-wave-square text-blue-500 mr-2"></i> 模型性能 ROC 评估</h3><div id="rocChart" class="w-full h-[300px]"></div></div>
+                     </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ================= JS 逻辑 ================= -->
+    <script>
+        const charts = {};
+        const common = { backgroundColor: 'transparent' };
+
+        // 登录控制
+        function openLogin() {
+            document.getElementById('login-modal').style.display = 'flex';
+            setTimeout(() => document.getElementById('login-modal').style.opacity = '1', 10);
+        }
+        
+        function closeLogin() {
+            document.getElementById('login-modal').style.opacity = '0';
+            setTimeout(() => document.getElementById('login-modal').style.display = 'none', 500);
+        }
+
+        function handleLogin(event) {
+            event.preventDefault();
+            const modal = document.getElementById('login-modal');
+            const landing = document.getElementById('landing-page');
+            const loader = document.getElementById('loader-screen');
+            const app = document.getElementById('app-container');
+            const fill = document.getElementById('progress-fill');
+            const text = document.getElementById('loader-text');
+
+            // 1. 关闭登录框
+            modal.style.opacity = '0';
+            setTimeout(() => modal.style.display = 'none', 500);
+
+            // 2. 淡出首页
+            landing.style.transform = 'scale(1.1)';
+            landing.style.opacity = '0';
+            
+            setTimeout(() => {
+                landing.style.display = 'none';
+                loader.style.display = 'flex';
+                
+                // 3. 加载动画
+                setTimeout(() => { fill.style.width = '40%'; text.innerText = 'Verifying Biometrics...'; }, 500);
+                setTimeout(() => { fill.style.width = '70%'; text.innerText = 'Decrypting Database...'; }, 1500);
+                setTimeout(() => { fill.style.width = '100%'; text.innerText = 'Access Granted.'; }, 2500);
+
+                // 4. 进入系统
+                setTimeout(() => {
+                    loader.style.display = 'none';
+                    app.style.display = 'flex';
+                    setTimeout(() => {
+                        app.style.opacity = '1';
+                        initCharts(); // 渲染图表
+                    }, 50);
+                }, 3000);
+            }, 800);
+        }
+
+        function initCharts() {
+            // 1. Dashboard
+            const map = echarts.init(document.getElementById('chinaMap'));
+            charts.map = map;
+            map.setOption({
+                ...common,
+                grid: {top:10,bottom:10,left:10,right:10}, xAxis:{show:false,min:0,max:100}, yAxis:{show:false,min:0,max:100},
+                series: [
+                    {
+                        type:'lines', coordinateSystem:'cartesian2d', effect:{show:true,period:4,trailLength:0.2,symbol:'arrow',symbolSize:6,color:'#fff'}, lineStyle:{width:1,opacity:0.4,curveness:0.2},
+                        data: [
+                            {coords:[[40,25],[45,45]],lineStyle:{color:'#ef4444'}}, // 昆明->成都
+                            {coords:[[45,45],[70,75]],lineStyle:{color:'#eab308'}}, // 成都->北京
+                            {coords:[[72,20],[70,25]],lineStyle:{color:'#3b82f6'}}, // 香港->深圳
+                            {coords:[[70,25],[80,55]],lineStyle:{color:'#3b82f6'}}, // 深圳->上海
+                            {coords:[[80,55],[70,75]],lineStyle:{color:'#3b82f6'}}, // 上海->北京
+                            {coords:[[15,70],[45,45]],lineStyle:{color:'#ef4444'}}  // 新疆->成都
+                        ]
+                    },
+                    {
+                        type:'effectScatter', coordinateSystem:'cartesian2d', rippleEffect:{brushType:'stroke'}, label:{show:true,position:'bottom',color:'#94a3b8',fontSize:10,formatter:'{b}'},
+                        data: [
+                            {name:'北京(指挥中心)',value:[70,75],itemStyle:{color:'#10b981'},symbolSize:25},
+                            {name:'云南(渗透源)',value:[40,25],itemStyle:{color:'#ef4444'},symbolSize:15},
+                            {name:'深圳(跳板)',value:[70,25],itemStyle:{color:'#3b82f6'},symbolSize:10},
+                            {name:'上海(清洗点)',value:[80,55],itemStyle:{color:'#3b82f6'},symbolSize:10},
+                            {name:'香港(网关)',value:[72,20],itemStyle:{color:'#eab308'},symbolSize:12},
+                            {name:'成都(中转)',value:[45,45],itemStyle:{color:'#3b82f6'},symbolSize:10},
+                            {name:'新疆(高频)',value:[15,70],itemStyle:{color:'#ef4444'},symbolSize:12}
+                        ]
+                    }
+                ]
+            });
+
+            const corr = echarts.init(document.getElementById('corrChart')); charts.corr = corr;
+            corr.setOption({
+                ...common, tooltip:{trigger:'axis',axisPointer:{type:'cross'}}, legend:{data:['交易量','风险信号'],textStyle:{color:'#cbd5e1'}}, grid:{left:'3%',right:'4%',bottom:'3%',containLabel:true},
+                xAxis:[{type:'category',boundaryGap:true,data:Array.from({length:24},(_,i)=>`${i}:00`),axisLine:{lineStyle:{color:'#475569'}}}],
+                yAxis:[{type:'value',name:'交易量',splitLine:{lineStyle:{color:'#1e293b', type:'dashed'}},axisLabel:{color:'#94a3b8'}}, {type:'value',name:'风险',splitLine:{show:false},axisLabel:{color:'#ef4444'}}],
+                series:[
+                    {name:'交易量',type:'bar',itemStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#3b82f6'},{offset:1,color:'#1d4ed8'}])},data:[120,132,101,134,90,230,210,180,150,200,350,400,380,320,300,280,250,200,150,120,100,90,80,70]},
+                    {name:'风险信号',type:'line',yAxisIndex:1,smooth:true,itemStyle:{color:'#ef4444'},data:[2,5,2,8,15,30,25,20,10,35,85,90,80,40,30,20,15,10,5,2,2,1,1,0]}
+                ]
+            });
+
+            const m1 = echarts.init(document.getElementById('mini1')); charts.m1 = m1; m1.setOption({grid:{top:0,bottom:0,left:0,right:0},xAxis:{show:false},yAxis:{show:false},series:[{type:'line',smooth:true,showSymbol:false,areaStyle:{opacity:0.2},data:[10,30,25,45,40,60,55],itemStyle:{color:'#3b82f6'}}]});
+            const m2 = echarts.init(document.getElementById('mini2')); charts.m2 = m2; m2.setOption({grid:{top:0,bottom:0,left:0,right:0},xAxis:{show:false},yAxis:{show:false},series:[{type:'line',smooth:true,showSymbol:false,areaStyle:{opacity:0.2},data:[5,15,10,20,15,25,30],itemStyle:{color:'#ef4444'}}]});
+            const m4 = echarts.init(document.getElementById('mini4')); charts.m4 = m4; m4.setOption({grid:{top:0,bottom:0,left:0,right:0},xAxis:{show:false},yAxis:{show:false},series:[{type:'line',smooth:true,showSymbol:false,areaStyle:{opacity:0.2},data:[50,55,60,65,70,80,90],itemStyle:{color:'#10b981'}}]});
+
+            // 2. Agents (Updated Topology)
+            const gConf = (col, val) => ({...common, series:[{type:'gauge',startAngle:180,endAngle:0,min:0,max:100,splitNumber:1,itemStyle:{color:col},progress:{show:true,width:8},pointer:{show:false},axisLine:{lineStyle:{width:8,color:[[1,'#1e293b']]}},axisTick:{show:false},splitLine:{show:false},axisLabel:{show:false},detail:{fontSize:16,offsetCenter:[0,'-20%'],formatter:'{value}%',color:'#fff'},data:[{value:val}]}]});
+            charts.g1 = echarts.init(document.getElementById('g1')); charts.g1.setOption(gConf('#3b82f6', 78));
+            charts.g2 = echarts.init(document.getElementById('g2')); charts.g2.setOption(gConf('#eab308', 45));
+
+            const topo = echarts.init(document.getElementById('topoChart')); charts.topo = topo;
+            topo.setOption({
+                ...common, tooltip:{},
+                series: [{
+                    type:'graph',layout:'force',force:{repulsion:1200,edgeLength:120},symbolSize:55,roam:true,label:{show:true,position:'bottom',color:'#fff'},
+                    data:[
+                        {name:'采集 Agent',category:0,itemStyle:{color:'#3b82f6'}}, {name:'预测 Agent',category:1,itemStyle:{color:'#eab308'}},
+                        {name:'博弈 Agent',category:1,itemStyle:{color:'#a855f7'}}, {name:'整合 Agent',category:2,itemStyle:{color:'#64748b'}},
+                        {name:'可视 Agent',category:2,itemStyle:{color:'#10b981'}},
+                        {name:'社媒源',symbolSize:20,itemStyle:{color:'#3b82f6',opacity:0.7}},{name:'银行网关',symbolSize:20,itemStyle:{color:'#eab308',opacity:0.7}},
+                        {name:'公安接口',symbolSize:20,itemStyle:{color:'#64748b',opacity:0.7}}
+                    ],
+                    links:[
+                        {source:'采集 Agent',target:'预测 Agent'},{source:'采集 Agent',target:'博弈 Agent'},{source:'预测 Agent',target:'整合 Agent'},
+                        {source:'博弈 Agent',target:'整合 Agent'},{source:'整合 Agent',target:'可视 Agent'},{source:'可视 Agent',target:'采集 Agent',lineStyle:{type:'dashed'}},
+                        {source:'社媒源',target:'采集 Agent'},{source:'银行网关',target:'预测 Agent'},{source:'公安接口',target:'整合 Agent'}
+                    ],
+                    lineStyle:{color:'#64748b',curveness:0.1,width:2}
+                }]
+            });
+
+            const hm = echarts.init(document.getElementById('matrixChart')); charts.hm = hm;
+            const hData = []; for(let i=0;i<5;i++) for(let j=0;j<5;j++) hData.push([i,j,Math.floor(Math.random()*100)]);
+            hm.setOption({...common,tooltip:{position:'top'},grid:{top:'10%',bottom:'15%'},xAxis:{type:'category',data:['采集','预测','博弈','整合','可视'],axisLabel:{color:'#64748b'}},yAxis:{type:'category',data:['采集','预测','博弈','整合','可视'],axisLabel:{color:'#64748b'}},visualMap:{min:0,max:100,calculable:true,orient:'horizontal',left:'center',bottom:0,inRange:{color:['#0f172a','#3b82f6']}},series:[{type:'heatmap',data:hData,label:{show:true,color:'#fff'}}]});
+
+            // 3. Integration
+            const sankey = echarts.init(document.getElementById('sankeyChart')); charts.sankey = sankey;
+            sankey.setOption({
+                ...common, tooltip:{trigger:'item'},
+                series:[{
+                    type:'sankey',layout:'none',emphasis:{focus:'adjacency'},
+                    data:[{name:'社交数据'},{name:'银行交易'},{name:'加密货币'},{name:'清洗引擎'},{name:'特征工程'},{name:'知识图谱'},{name:'联邦库'}],
+                    links:[{source:'社交数据',target:'清洗引擎',value:5},{source:'银行交易',target:'清洗引擎',value:8},{source:'加密货币',target:'清洗引擎',value:3},{source:'清洗引擎',target:'特征工程',value:16},{source:'特征工程',target:'知识图谱',value:10},{source:'特征工程',target:'联邦库',value:6}],
+                    lineStyle:{color:'gradient',curveness:0.5},itemStyle:{color:'#06b6d4',borderColor:'#fff'}
+                }]
+            });
+
+            const fed = echarts.init(document.getElementById('fedChart')); charts.fed = fed;
+            fed.setOption({
+                ...common, tooltip:{trigger:'axis'}, xAxis:{type:'category',data:['Epoch1','Epoch2','Epoch3','Epoch4','Epoch5'],axisLine:{lineStyle:{color:'#64748b'}}}, yAxis:{type:'value',splitLine:{lineStyle:{color:'#1e293b'}}},
+                series:[{name:'本地精度',type:'line',data:[0.6,0.7,0.75,0.8,0.85],itemStyle:{color:'#a855f7'}},{name:'全局精度',type:'line',data:[0.65,0.75,0.82,0.88,0.92],itemStyle:{color:'#3b82f6'}}]
+            });
+
+            const qual = echarts.init(document.getElementById('qualChart')); charts.qual = qual;
+            qual.setOption({
+                ...common, radar:{indicator:[{name:'完整性'},{name:'一致性'},{name:'及时性'},{name:'隐私性'},{name:'准确性'}],axisName:{color:'#64748b'}},
+                series:[{type:'radar',data:[{value:[90,85,95,99,88],name:'数据质量',itemStyle:{color:'#10b981'},areaStyle:{opacity:0.2}}]}]
+            });
+
+            // 4. Semantics
+            const wc = echarts.init(document.getElementById('wordCloud')); charts.wc = wc;
+            wc.setOption({...common,series:[{type:'graph',layout:'force',force:{repulsion:120},data:[{name:'茶叶费',value:100,symbolSize:60,itemStyle:{color:'#ef4444'}},{name:'跑分',value:80,symbolSize:50,itemStyle:{color:'#f59e0b'}},{name:'U商',value:70,symbolSize:45,itemStyle:{color:'#3b82f6'}},{name:'大车',value:60,symbolSize:40,itemStyle:{color:'#8b5cf6'}},{name:'搬砖',value:50,symbolSize:35,itemStyle:{color:'#10b981'}}],label:{show:true,color:'#fff'}}]});
+
+            const emb = echarts.init(document.getElementById('embChart')); charts.emb = emb;
+            emb.setOption({...common,xAxis:{show:false},yAxis:{show:false},series:[{type:'scatter',data:Array.from({length:50},()=>[Math.random(),Math.random()]),itemStyle:{color:'#3b82f6'},name:'正常'},{type:'scatter',data:Array.from({length:30},()=>[Math.random()+1.2,Math.random()+1.2]),itemStyle:{color:'#ef4444'},name:'黑话'}]});
+
+            // 5. Sandbox
+            const nash = echarts.init(document.getElementById('nashChart')); charts.nash = nash;
+            nash.setOption({...common,tooltip:{trigger:'axis'},xAxis:{data:['T1','T2','T3','T4','T5'],axisLine:{lineStyle:{color:'#64748b'}}},yAxis:{splitLine:{lineStyle:{color:'#1e293b'}}},series:[{name:'攻击收益',type:'line',data:[90,70,50,30,20],itemStyle:{color:'#ef4444'}},{name:'防御成本',type:'line',data:[80,60,45,35,25],itemStyle:{color:'#3b82f6'}}]});
+
+            const radar = echarts.init(document.getElementById('radarChart')); charts.radar = radar;
+            radar.setOption({...common,radar:{indicator:[{name:'速度'},{name:'成本'},{name:'技术'},{name:'隐蔽'},{name:'影响'}],axisName:{color:'#64748b'}},series:[{type:'radar',data:[{value:[90,40,80,90,85],name:'红方',itemStyle:{color:'#ef4444'}},{value:[85,70,90,80,75],name:'蓝方',itemStyle:{color:'#3b82f6'}}]}]});
+
+            const tree = echarts.init(document.getElementById('treeChart')); charts.tree = tree;
+            const tD = {name:"开始",children:[{name:"红方: 逃避",itemStyle:{color:'#ef4444',borderColor:'#ef4444'},lineStyle:{color:'#ef4444'},children:[{name:"拆分",children:[{name:"化整为零"},{name:"骡子账户"}]},{name:"加密货币",children:[{name:"混币器"},{name:"NFT清洗"}]}]},{name:"蓝方: 检测",itemStyle:{color:'#3b82f6',borderColor:'#3b82f6'},lineStyle:{color:'#3b82f6'},children:[{name:"规则",children:[{name:"KYC"},{name:"黑名单"}]},{name:"AI 智能体",children:[{name:"图神经网络"},{name:"强化学习策略"}]}]}]};
+            tree.setOption({...common,tooltip:{trigger:'item',formatter:'{b}'},series:[{type:'tree',data:[tD],top:'5%',left:'15%',bottom:'5%',right:'20%',symbolSize:8,layout:'orthogonal',orient:'LR',label:{position:'left',verticalAlign:'middle',align:'right',color:'#cbd5e1',fontSize:10},leaves:{label:{position:'right',verticalAlign:'middle',align:'left'}},lineStyle:{width:1.5,curveness:0.5}}]});
+
+            const sbMap = echarts.init(document.getElementById('sandboxMap')); charts.sbMap = sbMap;
+            const sbData = []; for(let i=0;i<30;i++) for(let j=0;j<30;j++) { let v=0; if(i<10 && j<10) v=1; else if(i+j>25 && i+j<32) v=2; else if(Math.random()>0.97 && i<15) v=1; sbData.push([i,j,v]); }
+            sbMap.setOption({...common,tooltip:{formatter:(p)=>p.data[2]===1?'红色渗透区':(p.data[2]===2?'蓝色封堵墙':'安全区')},visualMap:{min:0,max:2,calculable:false,orient:'horizontal',left:'center',bottom:10,pieces:[{value:0,color:'#0f172a',label:'安全区'},{value:1,color:'#ef4444',label:'渗透区'},{value:2,color:'#3b82f6',label:'封堵区'}],textStyle:{color:'#fff'}},xAxis:{show:false},yAxis:{show:false},series:[{type:'heatmap',data:sbData,itemStyle:{borderColor:'#020617',borderWidth:1}}]});
+
+            // 6. Investigation
+            const inv = echarts.init(document.getElementById('invGraph')); charts.inv = inv;
+            inv.setOption({
+                ...common, tooltip:{},
+                series: [{
+                    type:'graph',layout:'force',force:{repulsion:2500,edgeLength:200,gravity:0.1},draggable:true,roam:true,label:{show:true,position:'bottom',color:'#fff',fontSize:12,backgroundColor:'rgba(0,0,0,0.5)',padding:[2,4],borderRadius:4},edgeLabel:{show:true,formatter:'{c}',fontSize:10,color:'#94a3b8'},
+                    data:[{name:'嫌疑人',category:0,symbolSize:70,itemStyle:{color:'#ef4444'}},{name:'账户A',category:1,symbolSize:40,itemStyle:{color:'#f59e0b'}},{name:'账户B',category:1,symbolSize:40,itemStyle:{color:'#f59e0b'}},{name:'加密钱包',category:3,symbolSize:50,itemStyle:{color:'#10b981'},symbol:'rect'},{name:'受害者1',category:2,symbolSize:30,itemStyle:{color:'#3b82f6'}},{name:'受害者2',category:2,symbolSize:30,itemStyle:{color:'#3b82f6'}},{name:'虚假店铺',category:3,symbolSize:45,itemStyle:{color:'#a855f7'},symbol:'diamond'}],
+                    links:[{source:'嫌疑人',target:'账户A',value:'控制'},{source:'嫌疑人',target:'账户B',value:'控制'},{source:'受害者1',target:'账户A',value:'转账'},{source:'受害者2',target:'账户B',value:'转账'},{source:'账户A',target:'加密钱包',value:'USDT'},{source:'账户B',target:'加密钱包',value:'USDT'},{source:'加密钱包',target:'虚假店铺',value:'清洗'}],
+                    lineStyle:{color:'#64748b',width:2,curveness:0.2}
+                }]
+            });
+
+            // 7. Settings
+            const sim = echarts.init(document.getElementById('simChart')); charts.sim = sim;
+            sim.setOption({
+                ...common, tooltip:{trigger:'axis'}, legend:{data:['拦截率 (Bar)','误报率 (Line)'],textStyle:{color:'#cbd5e1'}},
+                xAxis:{data:['极低','低','中','高','极高'],axisLine:{lineStyle:{color:'#64748b'}}},
+                yAxis:[{type:'value',name:'拦截率',splitLine:{lineStyle:{color:'#1e293b'}}},{type:'value',name:'误报率',min:0,max:10,axisLabel:{formatter:'{value}%'}}],
+                series:[
+                    {name:'拦截率 (Bar)',type:'bar',data:[60,75,88,95,98],itemStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#3b82f6'},{offset:1,color:'#1e40af'}])}},
+                    {name:'误报率 (Line)',type:'line',yAxisIndex:1,data:[0.1,0.5,1.2,3.5,8.0],smooth:true,itemStyle:{color:'#ef4444'},areaStyle:{opacity:0.2}}
+                ]
+            });
+
+            const sun = echarts.init(document.getElementById('sunChart')); charts.sun = sun;
+            sun.setOption({...common,series:[{type:'sunburst',radius:[0,'90%'],data:[{name:'交易',children:[{name:'金额',value:10},{name:'频率',value:5}]},{name:'语义',children:[{name:'黑话',value:8}]}],label:{color:'#fff'}}]});
+
+            const roc = echarts.init(document.getElementById('rocChart')); charts.roc = roc;
+            roc.setOption({
+                ...common, tooltip:{trigger:'axis'}, xAxis:{name:'FPR',type:'value',splitLine:{show:false},axisLine:{lineStyle:{color:'#64748b'}}}, yAxis:{name:'TPR',type:'value',splitLine:{lineStyle:{color:'#1e293b'}}},
+                series:[{type:'line',data:[[0,0],[0.1,0.8],[0.2,0.9],[0.3,0.95],[1,1]],smooth:true,itemStyle:{color:'#10b981'},areaStyle:{opacity:0.2}},{type:'line',data:[[0,0],[1,1]],lineStyle:{type:'dashed',color:'#64748b'}}]
+            });
+        }
+
+        // ==================== 交互控制 ====================
+        window.switchTab = function(tabId) {
+            document.querySelectorAll('[id^="view-"]').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            document.getElementById('view-' + tabId).classList.remove('hidden');
+            document.getElementById('nav-' + tabId).classList.add('active');
+            setTimeout(() => Object.values(charts).forEach(c => c && c.resize()), 100);
+        }
+
+        window.addEventListener('resize', () => Object.values(charts).forEach(c => c && c.resize()));
+        
+    </script>
+</body>
+</html>
